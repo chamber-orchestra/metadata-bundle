@@ -12,9 +12,9 @@ declare(strict_types=1);
 namespace ChamberOrchestra\MetadataBundle\EventSubscriber;
 
 use ChamberOrchestra\MetadataBundle\Exception\LogicException;
+use ChamberOrchestra\MetadataBundle\Helper\RealClass;
 use ChamberOrchestra\MetadataBundle\Mapping\MetadataReader;
 use ChamberOrchestra\MetadataBundle\Mapping\ORM\MetadataConfigurationInterface;
-use Doctrine\Common\Util\ClassUtils;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Contracts\Service\Attribute\Required;
 
@@ -39,6 +39,6 @@ trait MetadataConfigurationTrait
 
     protected function getConfiguration(EntityManagerInterface $em, object $entity, string $class): ?MetadataConfigurationInterface
     {
-        return $this->requireReader()->getExtensionMetadata($em, ClassUtils::getClass($entity))->getConfiguration($class);
+        return $this->requireReader()->getExtensionMetadata($em, RealClass::of($entity))->getConfiguration($class);
     }
 }

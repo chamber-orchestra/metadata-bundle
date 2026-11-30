@@ -33,7 +33,7 @@
   "require": {
     "php": "^8.5",
     "symfony/dependency-injection": "8.1.*",
-    "symfony/config": "8.1.*",
+    "symfony/config": "8.2.*",
     "symfony/framework-bundle": "8.1.*",
     "symfony/runtime": "8.1.*",
     "doctrine/orm": "3.7.*",

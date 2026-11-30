@@ -12,7 +12,7 @@ declare(strict_types=1);
 namespace ChamberOrchestra\MetadataBundle\EventSubscriber;
 
 use ChamberOrchestra\MetadataBundle\Helper\MetadataArgs;
-use Doctrine\Common\Util\ClassUtils;
+use ChamberOrchestra\MetadataBundle\Helper\RealClass;
 use Doctrine\ORM\EntityManagerInterface;
 
 abstract class AbstractDoctrineListener
@@ -62,7 +62,7 @@ abstract class AbstractDoctrineListener
         $result = [];
         foreach ($entities as $entity) {
             /** @var class-string $entityClass */
-            $entityClass = ClassUtils::getClass($entity);
+            $entityClass = RealClass::of($entity);
             $metadata = $reader->getExtensionMetadata($em, $entityClass);
             $configuration = $metadata->getConfiguration($class);
             if (null !== $configuration) {

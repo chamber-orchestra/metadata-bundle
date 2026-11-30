@@ -14,7 +14,6 @@ namespace ChamberOrchestra\MetadataBundle\Helper;
 use ChamberOrchestra\MetadataBundle\Mapping\ExtensionMetadataInterface;
 use ChamberOrchestra\MetadataBundle\Mapping\ORM\EntityNameAwareInterface;
 use ChamberOrchestra\MetadataBundle\Mapping\ORM\MetadataConfigurationInterface;
-use Doctrine\Common\Util\ClassUtils;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
 
@@ -42,7 +41,7 @@ class MetadataArgs
 
         $name = $this->configuration instanceof EntityNameAwareInterface
             ? $this->configuration->getEntityName()
-            : ClassUtils::getClass($this->entity);
+            : RealClass::of($this->entity);
 
         return $this->resolvedClassMetadata = $this->entityManager->getClassMetadata($name);
     }

@@ -144,3 +144,7 @@ composer test      # Run the test suite
 ## License
 
 MIT
+
+## Upgrade note: metadata cache keys
+
+The persistent metadata cache key is now a PSR-6 safe hash of (format version, `getCacheNamespace()`, class name). The old key rewrote every character outside `[a-zA-Z0-9._-]` to `_`, so `App\Entity\Foo_Bar` and `App\Entity_Foo\Bar` shared one entry, and the `$` suffix is not a valid PSR-6 key character. Old entries are simply never read again: no action is required, but clear the Doctrine metadata cache pool (`cache:pool:clear`) to drop the stale entries. Entity managers that share one cache pool and one factory class must still use different `getCacheNamespace()` values (or separate pools).

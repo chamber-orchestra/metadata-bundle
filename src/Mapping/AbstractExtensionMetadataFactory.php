@@ -20,12 +20,10 @@ use Doctrine\Persistence\Mapping\RuntimeReflectionService;
 abstract class AbstractExtensionMetadataFactory
 {
     /**
-     * Cache key suffix to namespace extension metadata entries.
-     *
-     * The '$' prefix prevents collision with user-defined class names,
-     * as '$' is not a valid character in PHP identifiers.
+     * Cache key format version; bump it when the cached ExtensionMetadata layout changes to invalidate old entries.
      */
-    private static string $cacheSalt = '$EXTENSIONMETADATA';
+    private const CACHE_FORMAT = 'v2';
+
     /**
      * @var \WeakMap<EntityManagerInterface, array<string, ExtensionMetadataInterface>>
      */
@@ -48,7 +46,7 @@ abstract class AbstractExtensionMetadataFactory
         if ($cache = $em->getConfiguration()->getMetadataCache()) {
             // Note: cache key does not include EM identity.
             // If using multiple EntityManagers, ensure each has a separate metadata cache pool.
-            $item = $cache->getItem($this->sanitize($className));
+            $item = $cache->getItem($this->cacheKey($className));
 
             if ($item->isHit()) {
                 $extensionMetadata = $item->get();
@@ -147,11 +145,11 @@ abstract class AbstractExtensionMetadataFactory
         return static::class;
     }
 
-    private function sanitize(string $string): string
+    /**
+     * PSR-6 safe and collision free: a hash of the unambiguous (format, namespace, class) tuple, never a lossy rewrite of the class name.
+     */
+    private function cacheKey(string $className): string
     {
-        $result = \preg_replace('/[^a-zA-Z0-9._-]/', '_', $string.'.'.$this->getCacheNamespace());
-        \assert(\is_string($result));
-
-        return $result.self::$cacheSalt;
+        return 'co_meta_'.self::CACHE_FORMAT.'_'.\hash('xxh128', \implode("\0", [self::CACHE_FORMAT, $this->getCacheNamespace(), $className]));
     }
 }

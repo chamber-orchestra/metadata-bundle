@@ -86,12 +86,60 @@ final class AbstractExtensionMetadataFactoryTest extends TestCase
         self::assertSame(EntityWithEmbedded::class, $second->getName());
         self::assertSame(EntityWithEmbedded::class, $second->getOriginMetadata()->getName());
     }
+
+    public function testClassNamesThatSanitizeAlikeGetIndependentCacheEntries(): void
+    {
+        $cache = new ArrayAdapter();
+        $configuration = new Configuration();
+        $configuration->setMetadataCache($cache);
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $entityManager->method('getConfiguration')->willReturn($configuration);
+
+        $factory = new TestExtensionMetadataFactory();
+        $a = $factory->getMetadataFor($entityManager, new OrmClassMetadata(\Tests\Fixtures\Entity\Pair\X_Y::class));
+        $b = $factory->getMetadataFor($entityManager, new OrmClassMetadata(\Tests\Fixtures\Entity\Pair_X\Y::class));
+        self::assertSame(2, $factory->loadCalls);
+
+        // warm start: a fresh factory must restore each class from its own entry
+        $warm = new TestExtensionMetadataFactory();
+        $wa = $warm->getMetadataFor($entityManager, new OrmClassMetadata(\Tests\Fixtures\Entity\Pair\X_Y::class));
+        $wb = $warm->getMetadataFor($entityManager, new OrmClassMetadata(\Tests\Fixtures\Entity\Pair_X\Y::class));
+        self::assertSame(0, $warm->loadCalls);
+        self::assertSame(\Tests\Fixtures\Entity\Pair\X_Y::class, $wa->getName());
+        self::assertSame(\Tests\Fixtures\Entity\Pair_X\Y::class, $wb->getName());
+        self::assertNotSame($a->getName(), $b->getName());
+    }
+
+    public function testCacheKeyIsPsrValidAndSeparatesFactoryNamespaces(): void
+    {
+        $cache = new ArrayAdapter();
+        $configuration = new Configuration();
+        $configuration->setMetadataCache($cache);
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $entityManager->method('getConfiguration')->willReturn($configuration);
+
+        $metadata = new OrmClassMetadata(EntityWithEmbedded::class);
+        (new TestExtensionMetadataFactory())->getMetadataFor($entityManager, $metadata);
+        $other = new TestExtensionMetadataFactory('Other');
+        $other->getMetadataFor($entityManager, $metadata);
+
+        self::assertSame(1, $other->loadCalls, 'a different factory namespace does not reuse the entry');
+        $keys = \array_keys((fn () => $this->values)->call($cache));
+        self::assertCount(2, $keys);
+        foreach ($keys as $key) {
+            self::assertMatchesRegularExpression('/^[A-Za-z0-9_.]{1,64}$/', $key);
+        }
+    }
 }
 
 final class TestExtensionMetadataFactory extends AbstractExtensionMetadataFactory
 {
     public int $loadCalls = 0;
     public int $wakeupCalls = 0;
+
+    public function __construct(private readonly string $namespace = 'TestFactory')
+    {
+    }
 
     protected function doLoadMetadata(ExtensionMetadataInterface $class): void
     {
@@ -105,7 +153,7 @@ final class TestExtensionMetadataFactory extends AbstractExtensionMetadataFactor
 
     protected function getCacheNamespace(): string
     {
-        return 'TestFactory';
+        return $this->namespace;
     }
 
     protected function wakeup(EntityManagerInterface $em, ClassMetadata $classMetadata, ExtensionMetadataInterface $extensionMetadata): void

@@ -13,10 +13,12 @@ namespace Tests\Unit\Reader;
 
 use ChamberOrchestra\MetadataBundle\Reader\AttributeReader;
 use PHPUnit\Framework\TestCase;
+use Tests\Fixtures\Attributes\CountingAttribute;
 use Tests\Fixtures\Attributes\ExampleClassAttribute;
 use Tests\Fixtures\Attributes\ExamplePropertyAttribute;
 use Tests\Fixtures\Attributes\RepeatableClassAttribute;
 use Tests\Fixtures\Entity\ClassAttributedEntity;
+use Tests\Fixtures\Entity\CountingEntity;
 use Tests\Fixtures\Entity\PropertyAttributedEntity;
 use Tests\Fixtures\Entity\RepeatedAttributesEntity;
 use Tests\Fixtures\Entity\SimpleEntity;
@@ -32,6 +34,18 @@ final class AttributeReaderTest extends TestCase
 
         self::assertNotEmpty($attributes);
         self::assertInstanceOf(ExampleClassAttribute::class, $reader->getClassAttribute($reflection, ExampleClassAttribute::class));
+    }
+
+    public function testSingleLookupDoesNotInstantiateOtherAttributes(): void
+    {
+        CountingAttribute::$created = 0;
+        $reader = new AttributeReader();
+
+        $found = $reader->getClassAttribute(new \ReflectionClass(CountingEntity::class), ExampleClassAttribute::class);
+
+        self::assertInstanceOf(ExampleClassAttribute::class, $found);
+        self::assertSame(0, CountingAttribute::$created);
+        self::assertNull($reader->getClassAttribute(new \ReflectionClass(CountingEntity::class), \stdClass::class));
     }
 
     public function testReadsPropertyAttributes(): void

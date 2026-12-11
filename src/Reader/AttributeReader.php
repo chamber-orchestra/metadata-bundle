@@ -30,7 +30,7 @@ class AttributeReader
      */
     public function getClassAttribute(\ReflectionClass $class, string $attributeName): ?MappingAttribute
     {
-        return $this->getClassAttributes($class)[$attributeName] ?? null;
+        return $this->findAttribute($class, $attributeName);
     }
 
     /**
@@ -43,7 +43,7 @@ class AttributeReader
 
     public function getMethodAttribute(\ReflectionMethod $method, string $attributeName): ?MappingAttribute
     {
-        return $this->getMethodAttributes($method)[$attributeName] ?? null;
+        return $this->findAttribute($method, $attributeName);
     }
 
     /**
@@ -56,7 +56,7 @@ class AttributeReader
 
     public function getPropertyAttribute(\ReflectionProperty $property, string $attributeName): ?MappingAttribute
     {
-        return $this->getPropertyAttributes($property)[$attributeName] ?? null;
+        return $this->findAttribute($property, $attributeName);
     }
 
     /**
@@ -76,5 +76,25 @@ class AttributeReader
         }
 
         return $result;
+    }
+
+    /**
+     * Instantiates only the requested attribute (the first of a repeated one), not every mapping attribute of the target.
+     *
+     * @param \ReflectionClass<covariant object>|\ReflectionMethod|\ReflectionProperty $target
+     */
+    private function findAttribute(\ReflectionClass|\ReflectionMethod|\ReflectionProperty $target, string $attributeName): ?MappingAttribute
+    {
+        if (!\is_a($attributeName, MappingAttribute::class, true)) {
+            return null;
+        }
+
+        foreach ($target->getAttributes($attributeName) as $attribute) {
+            if ($attribute->getName() === $attributeName) {
+                return $attribute->newInstance();
+            }
+        }
+
+        return null;
     }
 }

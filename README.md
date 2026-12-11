@@ -147,4 +147,31 @@ MIT
 
 ## Upgrade note: metadata cache keys
 
-The persistent metadata cache key is now a PSR-6 safe hash of (format version, `getCacheNamespace()`, class name). The old key rewrote every character outside `[a-zA-Z0-9._-]` to `_`, so `App\Entity\Foo_Bar` and `App\Entity_Foo\Bar` shared one entry, and the `$` suffix is not a valid PSR-6 key character. Old entries are simply never read again: no action is required, but clear the Doctrine metadata cache pool (`cache:pool:clear`) to drop the stale entries. Entity managers that share one cache pool and one factory class but have different mappings must not share an entry: either give each its own cache pool, or override `getCacheNamespaceFor(EntityManagerInterface $em)` to return a stable explicit name (for example the configured EM name; never `spl_object_id()`, which changes per process). Automatic isolation is not possible: Doctrine exposes no stable EM identity, and the default (`getCacheNamespace()`, the factory class) deliberately stays the same across processes so that warm caches keep working. Mixed mappings behind one default namespace silently reuse the first EM's metadata.
+The persistent metadata cache key is now a PSR-6 safe hash of (format version, `getCacheNamespace()`, class name). The old key rewrote every character outside `[a-zA-Z0-9._-]` to `_`, so `App\Entity\Foo_Bar` and `App\Entity_Foo\Bar` shared one entry, and the `$` suffix is not a valid PSR-6 key character. Old entries are simply never read again: no action is required, but clear the Doctrine metadata cache pool (`cache:pool:clear`) to drop the stale entries. Entity managers that share one cache pool and one factory class but have different mappings must not share an entry: either give each its own cache pool, or override `getCacheNamespaceFor(EntityManagerInterface $em)` to return a stable explicit name (for example the configured EM name; never `spl_object_id()`, which changes per process). Doctrine has no `EntityManagerInterface::getName()`, but the name is resolvable through the `ManagerRegistry`:
+
+```php
+final class NamedExtensionMetadataFactory extends ExtensionMetadataFactory
+{
+    public function __construct(
+        #[AutowireIterator('chamber_orchestra_metadata.mapping.driver')]
+        iterable $drivers,
+        private readonly ManagerRegistry $registry,
+    )
+    {
+        parent::__construct($drivers);
+    }
+
+    protected function getCacheNamespaceFor(EntityManagerInterface $em): string
+    {
+        foreach ($this->registry->getManagers() as $name => $manager) {
+            if ($manager === $em) {
+                return (string) $name;
+            }
+        }
+
+        throw new \LogicException('Unknown entity manager.');
+    }
+}
+```
+
+(`TwoEntityManagerCacheNamespaceTest` runs this with two real entity managers on one pool.) Register the subclass under the id `ChamberOrchestra\MetadataBundle\Mapping\ORM\ExtensionMetadataFactory` (`MetadataReader` autowires that id), for example `services: ChamberOrchestra\MetadataBundle\Mapping\ORM\ExtensionMetadataFactory: {class: App\NamedExtensionMetadataFactory, autowire: true}`. The rest of this note: Automatic isolation is not possible: Doctrine exposes no stable EM identity, and the default (`getCacheNamespace()`, the factory class) deliberately stays the same across processes so that warm caches keep working. Mixed mappings behind one default namespace silently reuse the first EM's metadata.

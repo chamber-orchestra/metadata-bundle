@@ -130,6 +130,63 @@ final class AbstractExtensionMetadataFactoryTest extends TestCase
             self::assertMatchesRegularExpression('/^[A-Za-z0-9_.]{1,64}$/', $key);
         }
     }
+
+    public function testEntityManagersSharingAPoolAreIsolatedByExplicitNamespace(): void
+    {
+        $cache = new ArrayAdapter();
+        $ems = [];
+        foreach (['a', 'b'] as $name) {
+            $configuration = new Configuration();
+            $configuration->setMetadataCache($cache);
+            $ems[$name] = $this->createStub(EntityManagerInterface::class);
+            $ems[$name]->method('getConfiguration')->willReturn($configuration);
+        }
+        $metadata = new OrmClassMetadata(EntityWithEmbedded::class);
+        $names = new \SplObjectStorage();
+        $names[$ems['a']] = 'a';
+        $names[$ems['b']] = 'b';
+
+        $isolated = new PerEmFactory($names);
+        $isolated->getMetadataFor($ems['a'], $metadata);
+        $isolated->getMetadataFor($ems['b'], $metadata);
+        self::assertSame(2, $isolated->loadCalls, 'each EM gets its own persistent entry');
+        $warm = new PerEmFactory($names);
+        $warm->getMetadataFor($ems['a'], $metadata);
+        $warm->getMetadataFor($ems['b'], $metadata);
+        self::assertSame(0, $warm->loadCalls);
+        self::assertCount(2, (fn () => $this->values)->call($cache));
+
+        // default namespace: documented shared entry, so a second EM reuses the first one's metadata
+        $shared = new TestExtensionMetadataFactory('Shared');
+        $shared->getMetadataFor($ems['a'], $metadata);
+        $shared->getMetadataFor($ems['b'], $metadata);
+        self::assertSame(1, $shared->loadCalls);
+    }
+}
+
+final class PerEmFactory extends AbstractExtensionMetadataFactory
+{
+    public int $loadCalls = 0;
+
+    /** @param \SplObjectStorage<EntityManagerInterface, string> $names */
+    public function __construct(private readonly \SplObjectStorage $names)
+    {
+    }
+
+    protected function doLoadMetadata(ExtensionMetadataInterface $class): void
+    {
+        ++$this->loadCalls;
+    }
+
+    protected function newClassMetadataInstance(ClassMetadata $metadata): ExtensionMetadataInterface
+    {
+        return new ExtensionMetadata($metadata);
+    }
+
+    protected function getCacheNamespaceFor(EntityManagerInterface $em): string
+    {
+        return $this->names[$em];
+    }
 }
 
 final class TestExtensionMetadataFactory extends AbstractExtensionMetadataFactory
